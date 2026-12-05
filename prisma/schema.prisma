@@ -1,0 +1,202 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentMethod {
+  UPI
+  Cash
+  DebitCard     @map("Debit card")
+  CreditCard    @map("Credit card")
+  NetBanking    @map("Net banking")
+  Wallet
+  BankTransfer  @map("Bank transfer")
+  Other
+
+  @@map("payment_method_enum")
+}
+
+enum ExpenseSource {
+  manual
+  recurringTemplate @map("recurring-template")
+  import
+
+  @@map("expense_source_enum")
+}
+
+enum RecurrenceInterval {
+  weekly
+  monthly
+  yearly
+
+  @@map("recurrence_interval_enum")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(255)
+  displayName  String   @map("display_name") @db.VarChar(120)
+  passwordHash String   @map("password_hash")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  sessions           Session[]
+  settings           UserSettings?
+  categories         Category[]
+  expenses           Expense[]
+  budgets            Budget[]
+  recurringTemplates RecurringExpenseTemplate[]
+  auditEvents        AuditEvent[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash") @db.Char(64)
+  csrfSecret String    @map("csrf_secret") @db.Char(64)
+  userAgent  String?   @map("user_agent") @db.VarChar(255)
+  ipPrefix   String?   @map("ip_prefix") @db.VarChar(64)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt], map: "idx_sessions_user_expires")
+  @@map("sessions")
+}
+
+model UserSettings {
+  id                    String         @id @default(uuid()) @db.Uuid
+  userId                String         @unique @map("user_id") @db.Uuid
+  currency              String         @default("INR") @db.Char(3)
+  timezone              String         @default("Asia/Kolkata") @db.VarChar(64)
+  weekStart             String         @default("monday") @map("week_start") @db.VarChar(10)
+  dateFormat            String         @default("DD/MM/YYYY") @map("date_format") @db.VarChar(20)
+  theme                 String         @default("system") @db.VarChar(10)
+  defaultDashboardRange String         @default("this_month") @map("default_dashboard_range") @db.VarChar(20)
+  defaultCategoryId     String?        @map("default_category_id") @db.Uuid
+  defaultPaymentMethod  PaymentMethod? @map("default_payment_method")
+  budgetWarningPct      Int            @default(75) @map("budget_warning_pct")
+  budgetCriticalPct     Int            @default(90) @map("budget_critical_pct")
+  createdAt             DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultCategory Category? @relation("SettingsDefaultCategory", fields: [defaultCategoryId], references: [id], onDelete: SetNull)
+
+  @@map("user_settings")
+}
+
+model Category {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  name           String   @db.VarChar(80)
+  normalizedName String   @map("normalized_name") @db.VarChar(80)
+  icon           String   @db.VarChar(40)
+  colorToken     String   @map("color_token") @db.VarChar(32)
+  isDefault      Boolean  @default(false) @map("is_default")
+  isArchived     Boolean  @default(false) @map("is_archived")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user               User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expenses           Expense[]
+  budgets            Budget[]
+  recurringTemplates RecurringExpenseTemplate[]
+  settingsDefaults   UserSettings[]             @relation("SettingsDefaultCategory")
+
+  @@unique([userId, normalizedName], map: "uq_categories_user_normalized")
+  @@index([userId, isArchived], map: "idx_categories_user_archived")
+  @@map("categories")
+}
+
+model Expense {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  expenseDate    DateTime      @map("expense_date") @db.Date
+  itemName       String        @map("item_name") @db.VarChar(160)
+  amountMinor    BigInt        @map("amount_minor")
+  currency       String        @default("INR") @db.Char(3)
+  categoryId     String        @map("category_id") @db.Uuid
+  paymentMethod  PaymentMethod @map("payment_method")
+  quantity       Decimal?      @db.Decimal(12, 3)
+  unitPriceMinor BigInt?       @map("unit_price_minor")
+  merchant       String?       @db.VarChar(160)
+  notes          String?       @db.VarChar(2000)
+  tags           String[]      @default([])
+  source         ExpenseSource @default(manual)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expenseDate(sort: Desc)], map: "idx_expenses_user_date")
+  @@index([userId, categoryId, expenseDate], map: "idx_expenses_user_category_date")
+  @@index([userId, paymentMethod, expenseDate], map: "idx_expenses_user_payment_date")
+  @@index([userId, deletedAt], map: "idx_expenses_user_deleted")
+  @@map("expenses")
+}
+
+model Budget {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  month      String   @db.Char(7)
+  categoryId String?  @map("category_id") @db.Uuid
+  limitMinor BigInt   @map("limit_minor")
+  currency   String   @default("INR") @db.Char(3)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, month], map: "idx_budgets_user_month")
+  @@map("budgets")
+}
+
+model RecurringExpenseTemplate {
+  id                   String             @id @default(uuid()) @db.Uuid
+  userId               String             @map("user_id") @db.Uuid
+  title                String             @db.VarChar(160)
+  suggestedAmountMinor BigInt             @map("suggested_amount_minor")
+  currency             String             @default("INR") @db.Char(3)
+  categoryId           String             @map("category_id") @db.Uuid
+  paymentMethod        PaymentMethod      @map("payment_method")
+  interval             RecurrenceInterval
+  nextDueDate          DateTime           @map("next_due_date") @db.Date
+  merchant             String?            @db.VarChar(160)
+  notes                String?            @db.VarChar(2000)
+  isActive             Boolean            @default(true) @map("is_active")
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, isActive, nextDueDate], map: "idx_recurring_user_active_due")
+  @@map("recurring_expense_templates")
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  eventType String   @map("event_type") @db.VarChar(50)
+  metadata  Json     @default("{}")
+  requestId String?  @map("request_id") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)], map: "idx_audit_events_user_created")
+  @@map("audit_events")
+}

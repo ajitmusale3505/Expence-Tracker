@@ -1,0 +1,40 @@
+{
+  "name": "tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Personal Expense Management Web Application backed by PostgreSQL 17",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,green \"npm run dev:api\" \"npm run dev:web\"",
+    "dev:web": "npm --workspace=@tracker/web run dev",
+    "dev:api": "npm --workspace=@tracker/api run dev",
+    "build": "npm --workspace=@tracker/shared run build && npm run build:api && npm run build:web",
+    "build:web": "npm --workspace=@tracker/web run build",
+    "build:api": "npm --workspace=@tracker/api run build",
+    "lint": "npm --workspace=@tracker/shared run lint && npm --workspace=@tracker/api run lint && npm --workspace=@tracker/web run lint",
+    "typecheck": "npm --workspace=@tracker/shared run typecheck && npm --workspace=@tracker/api run typecheck && npm --workspace=@tracker/web run typecheck",
+    "test": "npm --workspace=@tracker/shared run test && npm --workspace=@tracker/api run test && npm --workspace=@tracker/web run test",
+    "test:e2e": "playwright test",
+    "db:generate": "prisma generate --schema=prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=prisma/schema.prisma",
+    "db:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
+    "db:seed": "tsx prisma/seed.ts",
+    "db:studio": "prisma studio --schema=prisma/schema.prisma"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.1",
+    "@typescript-eslint/eslint-plugin": "^8.19.0",
+    "@typescript-eslint/parser": "^8.19.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.17.0",
+    "prisma": "^6.2.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  },
+  "engines": {
+    "node": ">=20.11.0"
+  }
+}

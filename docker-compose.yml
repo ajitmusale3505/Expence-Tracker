@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: tracker-postgres-17
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: expense_tracker
+      POSTGRES_USER: expense_app
+      POSTGRES_PASSWORD: replace_with_local_password
+    volumes:
+      - tracker_pg17_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U expense_app -d expense_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  tracker_pg17_data:

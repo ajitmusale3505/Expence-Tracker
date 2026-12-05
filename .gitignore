@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Generated Prisma client (if custom)
+prisma/generated/
+
+# Exports, backups & database dumps (never commit user data)
+*.xlsx
+*.dump
+*.sql
+ExpenseTracker-backup-*.json
+
+# Test & coverage artifacts
+coverage/
+playwright-report/
+test-results/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
